@@ -2,6 +2,7 @@
 
 [![Verify](https://github.com/Lololegeek/pulse-os/actions/workflows/verify.yml/badge.svg)](https://github.com/Lololegeek/pulse-os/actions/workflows/verify.yml)
 [![Build PulseOS](https://github.com/Lololegeek/pulse-os/actions/workflows/build-image.yml/badge.svg)](https://github.com/Lololegeek/pulse-os/actions/workflows/build-image.yml)
+[![Build ISO](https://github.com/Lololegeek/pulse-os/actions/workflows/build-iso.yml/badge.svg)](https://github.com/Lololegeek/pulse-os/actions/workflows/build-iso.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
 **PulseOS is a gaming-first Linux operating system focused on smooth frame pacing, low latency, Windows-game compatibility, and console-like reliability.**
