@@ -8,24 +8,36 @@ PulseOS uses GitHub Actions so the complete OS can be built without requiring ev
 
 - Bash syntax validation;
 - Python bytecode compilation;
+- the native C++ build and its `libpulseos` unit tests (CTest);
 - ShellCheck;
 - required-file validation;
 - the PulseOS unsafe-tuning scan;
 - a fixed-credential scan.
 
+## Build ISO workflow
+
+`.github/workflows/build-iso.yml` is started by hand (**Actions -> Build ISO -> Run workflow**) on any branch. It publishes nothing. It:
+
+- builds the base bootc image and the Anaconda installer environment with rootful Podman;
+- generates the installer ISO with osbuild Image Builder;
+- checks the ISO with `scripts/check-iso.sh` (volume label, kernel and initrd paths used by the boot menu, UEFI boot files);
+- calculates SHA-256 and uploads the ISO and checksum as a workflow artifact kept for 14 days;
+- boots the ISO's kernel and initrd under KVM with `scripts/smoke-iso-qemu.sh` and waits for Anaconda to start. This runs after the upload, so a failed boot still leaves the ISO to inspect.
+
+Use it to get an ISO for VMware or QEMU testing from a branch before merging.
+
 ## Build PulseOS workflow
 
-`.github/workflows/build-image.yml` runs on:
+`.github/workflows/build-image.yml` is the release pipeline. It runs on:
 
-- pushes to `main`;
 - version tags matching `v*`;
 - manual `workflow_dispatch` runs.
 
-It builds the base bootc image with rootful Podman, builds the Anaconda installer environment, generates an installer ISO with osbuild Image Builder, calculates SHA-256, and uploads the ISO/checksum as workflow artifacts.
+It builds the same image and ISO as **Build ISO**, but also publishes and signs the OCI image, and creates a GitHub Release for tags.
 
 ### OCI channels
 
-A successful `main` build publishes:
+A successful manual run on `main` publishes:
 
 ```text
 ghcr.io/lololegeek/pulse-os:<full-git-sha>
@@ -39,7 +51,7 @@ ghcr.io/lololegeek/pulse-os:<version>
 ghcr.io/lololegeek/pulse-os:stable
 ```
 
-Release images are signed keylessly with Cosign using GitHub Actions OIDC.
+The pushed image digest is signed keylessly with Cosign using GitHub Actions OIDC.
 
 ## GitHub Releases
 

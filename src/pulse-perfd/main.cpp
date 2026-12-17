@@ -1,4 +1,5 @@
 #include "pulseos/process.hpp"
+#include "pulseos/tuned.hpp"
 
 #include <syslog.h>
 
@@ -9,6 +10,7 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace fs = std::filesystem;
@@ -76,7 +78,9 @@ int main() {
 
     bool gaming_active = false;
     auto last_game_seen = std::chrono::steady_clock::now() - kExitHysteresis;
-    std::unordered_set<int> tuned_pids;
+    // Game pid -> thread ids already tuned. Games keep spawning worker threads
+    // (render, audio, shader compile), so each poll tunes the new ones too.
+    std::unordered_map<pid_t, std::unordered_set<pid_t>> tuned_threads;
 
     ::syslog(LOG_NOTICE, "PulseOS native performance daemon started");
 
@@ -92,24 +96,35 @@ int main() {
                 gaming_active = true;
             }
 
-            std::unordered_set<int> alive;
+            std::unordered_map<pid_t, std::unordered_set<pid_t>> alive;
             for (const auto& game : games) {
-                alive.insert(game.pid);
-                if (!tuned_pids.contains(game.pid)) {
-                    if (pulseos::tune_game_process(game)) {
-                        ::syslog(LOG_INFO, "tuned game pid=%d appid=%s command=%s",
-                                 game.pid, game.app_id.c_str(), game.command.c_str());
-                    } else {
-                        ::syslog(LOG_WARNING, "partial tuning failure pid=%d appid=%s",
-                                 game.pid, game.app_id.c_str());
+                // Rebuild the set from the live thread list so exited (and
+                // possibly reused) thread ids are not remembered forever.
+                const auto previous = tuned_threads.find(game.pid);
+                const bool first_seen = previous == tuned_threads.end();
+                auto& current = alive[game.pid];
+                std::size_t newly_tuned = 0;
+                bool all_ok = true;
+                for (const pid_t tid : pulseos::list_threads(game.pid)) {
+                    current.insert(tid);
+                    if (first_seen || !previous->second.contains(tid)) {
+                        all_ok = pulseos::tune_thread(tid) && all_ok;
+                        ++newly_tuned;
                     }
                 }
+                if (!all_ok) {
+                    ::syslog(LOG_WARNING, "partial tuning failure pid=%d appid=%s",
+                             game.pid, game.app_id.c_str());
+                } else if (first_seen && newly_tuned > 0) {
+                    ::syslog(LOG_INFO, "tuned game pid=%d appid=%s command=%s threads=%zu",
+                             game.pid, game.app_id.c_str(), game.command.c_str(), newly_tuned);
+                }
             }
-            tuned_pids = std::move(alive);
+            tuned_threads = std::move(alive);
         } else if (gaming_active && now - last_game_seen >= kExitHysteresis) {
             leave_gaming_mode();
             gaming_active = false;
-            tuned_pids.clear();
+            tuned_threads.clear();
         }
 
         std::this_thread::sleep_for(kPollInterval);

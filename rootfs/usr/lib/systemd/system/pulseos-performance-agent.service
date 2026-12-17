@@ -9,7 +9,9 @@ ExecStart=/usr/libexec/pulseos/pulse-perfd
 Restart=always
 RestartSec=2
 PrivateTmp=true
-ProtectHome=true
+# read-only, not true: pulse-perfd must still see the per-user GameMode marker
+# in /run/user/<uid>/pulseos/gaming-active, which ProtectHome=true hides.
+ProtectHome=read-only
 
 [Install]
 WantedBy=multi-user.target

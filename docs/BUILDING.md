@@ -78,11 +78,11 @@ PULSEOS_PODMAN_MACHINE=my-machine make wsl-iso
 
 1. Push the PulseOS source to GitHub.
 2. Open the repository's **Actions** tab.
-3. Select **Build PulseOS**.
-4. Choose **Run workflow**.
-5. When the job completes, download the `PulseOS-Gaming-ISO-*` artifact.
+3. Select **Build ISO**.
+4. Choose **Run workflow** and pick the branch to build.
+5. When the job completes, download the `PulseOS-ISO-*` artifact (ISO + `.sha256`).
 
-Pushes to `main` also build automatically. A version tag (`v0.1.0`, for example) additionally creates a GitHub Release.
+**Build ISO** publishes nothing: it only uploads the workflow artifact. The **Build PulseOS** workflow is the release pipeline: it runs on version tags (`v0.1.0`, for example) and manual runs, pushes the OCI image to GHCR, signs it, and for tags creates a GitHub Release.
 
 See [CI.md](CI.md) for channel and artifact details.
 

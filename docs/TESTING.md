@@ -16,6 +16,28 @@ Before a release candidate:
 8. stage an OS update and reboot into it;
 9. verify the previous deployment remains selectable/rollback-capable.
 
+## Test the ISO in VMware
+
+Get an ISO from **Actions -> Build ISO** (see [BUILDING.md](BUILDING.md#build-with-github-actions)) and check it first. In Windows PowerShell:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\PulseOS-Gaming-*.iso
+Get-Content .\PulseOS-Gaming-*.iso.sha256
+```
+
+The two hashes must match.
+
+VM settings known to fit the installer (VMware Workstation / Player):
+
+- guest OS: **Linux, Fedora 64-bit** (or "Other Linux 6.x kernel 64-bit");
+- firmware: **UEFI** (*VM Settings -> Options -> Advanced -> Firmware type*), Secure Boot **off** while PulseOS is alpha;
+- at least 4 vCPUs, 8 GB RAM and a 64 GB disk;
+- *Display -> Accelerate 3D graphics* on, otherwise Plasma and Gamescope run on software rendering.
+
+Boot the ISO and pick **Install PulseOS Gaming**. If the installer screen stays black, reboot and pick **Install PulseOS (basic graphics)**.
+
+Gaming Mode may not start on VMware's virtual GPU. `pulseos-session` then falls back to the Plasma desktop on its own, which is expected in a VM. Use `pulseosctl doctor` to see what the VM provides, and do not use VM results for performance claims.
+
 ## Gaming benchmark methodology
 
 Keep constant:
