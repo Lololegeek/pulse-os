@@ -1,14 +1,12 @@
 #include "pulseos/process.hpp"
+#include "pulseos/steam_env.hpp"
 
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
-#include <array>
 #include <cerrno>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -45,28 +43,6 @@ std::optional<std::string> read_text_file(const fs::path& path) {
     return out.str();
 }
 
-std::optional<std::string> steam_app_id_from_environment(std::string_view environment) {
-    std::size_t pos = 0;
-    while (pos < environment.size()) {
-        const auto end = environment.find('\0', pos);
-        const auto item_end = end == std::string_view::npos ? environment.size() : end;
-        const auto item = environment.substr(pos, item_end - pos);
-        for (const std::string_view key : {std::string_view{"SteamAppId="}, std::string_view{"SteamGameId="}}) {
-            if (item.starts_with(key)) {
-                const auto value = item.substr(key.size());
-                if (!value.empty() && value != "0" && value != "769") {
-                    return std::string(value);
-                }
-            }
-        }
-        if (end == std::string_view::npos) {
-            break;
-        }
-        pos = end + 1;
-    }
-    return std::nullopt;
-}
-
 std::optional<GameProcess> inspect_process(pid_t pid) {
     const fs::path base = fs::path{"/proc"} / std::to_string(pid);
 
@@ -99,32 +75,6 @@ std::optional<GameProcess> inspect_process(pid_t pid) {
     return GameProcess{pid, st.st_uid, *app_id, std::move(command)};
 }
 
-bool run_program(const char* program, const std::vector<std::string>& args) {
-    const pid_t child = ::fork();
-    if (child < 0) {
-        return false;
-    }
-    if (child == 0) {
-        std::vector<char*> argv;
-        argv.reserve(args.size() + 2);
-        argv.push_back(const_cast<char*>(program));
-        for (const auto& arg : args) {
-            argv.push_back(const_cast<char*>(arg.c_str()));
-        }
-        argv.push_back(nullptr);
-        ::execvp(program, argv.data());
-        _exit(127);
-    }
-
-    int status = 0;
-    while (::waitpid(child, &status, 0) < 0) {
-        if (errno != EINTR) {
-            return false;
-        }
-    }
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-
 }  // namespace
 
 std::vector<GameProcess> scan_game_processes() {
@@ -153,16 +103,41 @@ std::vector<GameProcess> scan_game_processes() {
     return games;
 }
 
-bool tune_game_process(const GameProcess& process) {
+std::vector<pid_t> list_threads(pid_t pid) {
+    std::vector<pid_t> threads;
+    std::error_code ec;
+    const fs::path tasks = fs::path{"/proc"} / std::to_string(pid) / "task";
+    for (const auto& entry : fs::directory_iterator(tasks, fs::directory_options::skip_permission_denied, ec)) {
+        if (ec) {
+            break;
+        }
+        const auto name = entry.path().filename().string();
+        if (name.empty() || name.find_first_not_of("0123456789") != std::string::npos) {
+            continue;
+        }
+        try {
+            threads.push_back(static_cast<pid_t>(std::stol(name)));
+        } catch (...) {
+            continue;
+        }
+    }
+    return threads;
+}
+
+bool tune_thread(pid_t tid) {
     bool ok = true;
 
-    if (::setpriority(PRIO_PROCESS, static_cast<id_t>(process.pid), kGamingNice) != 0 && errno != EACCES && errno != EPERM) {
+    // Thread exits between listing and tuning are normal (ESRCH), and
+    // permission refusals are tolerated by design (EACCES/EPERM).
+    if (::setpriority(PRIO_PROCESS, static_cast<id_t>(tid), kGamingNice) != 0 &&
+        errno != EACCES && errno != EPERM && errno != ESRCH) {
         ok = false;
     }
 
 #ifdef SYS_ioprio_set
     const int ioprio = (kIoPrioClassBestEffort << kIoPrioClassShift) | kGamingIoPriority;
-    if (::syscall(SYS_ioprio_set, kIoPrioWhoProcess, process.pid, ioprio) != 0 && errno != EACCES && errno != EPERM) {
+    if (::syscall(SYS_ioprio_set, kIoPrioWhoProcess, tid, ioprio) != 0 &&
+        errno != EACCES && errno != EPERM && errno != ESRCH) {
         ok = false;
     }
 #endif
@@ -186,41 +161,6 @@ bool gaming_marker_present() {
         ec.clear();
     }
     return false;
-}
-
-std::optional<std::string> current_tuned_profile() {
-    std::array<char, 256> buffer{};
-    std::string output;
-    FILE* pipe = ::popen("LC_ALL=C tuned-adm active 2>/dev/null", "r");
-    if (pipe == nullptr) {
-        return std::nullopt;
-    }
-    while (std::fgets(buffer.data(), static_cast<int>(buffer.size()), pipe) != nullptr) {
-        output += buffer.data();
-    }
-    const int status = ::pclose(pipe);
-    if (status == -1 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        return std::nullopt;
-    }
-
-    constexpr std::string_view prefix{"Current active profile: "};
-    const auto start = output.find(prefix);
-    if (start == std::string::npos) {
-        return std::nullopt;
-    }
-    auto profile = output.substr(start + prefix.size());
-    const auto newline = profile.find_first_of("\r\n");
-    if (newline != std::string::npos) {
-        profile.resize(newline);
-    }
-    return profile.empty() ? std::nullopt : std::optional<std::string>{profile};
-}
-
-bool set_tuned_profile(const std::string& profile) {
-    if (profile.empty() || profile.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != std::string::npos) {
-        return false;
-    }
-    return run_program("tuned-adm", {"profile", profile});
 }
 
 }  // namespace pulseos

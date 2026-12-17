@@ -6,7 +6,8 @@ COPY src/ /src/
 RUN cmake -S /src -B /build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX=/usr && \
-    cmake --build /build --parallel
+    cmake --build /build --parallel && \
+    ctest --test-dir /build --output-on-failure
 
 FROM quay.io/fedora/fedora-bootc:${FEDORA_VERSION}
 ARG FEDORA_VERSION=44

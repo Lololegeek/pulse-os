@@ -2,7 +2,6 @@
 
 #include <sys/types.h>
 
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,10 +15,14 @@ struct GameProcess {
 };
 
 std::vector<GameProcess> scan_game_processes();
-bool tune_game_process(const GameProcess& process);
-bool gaming_marker_present();
 
-std::optional<std::string> current_tuned_profile();
-bool set_tuned_profile(const std::string& profile);
+// Linux nice values and I/O priorities belong to threads, not processes, so a
+// game is tuned thread by thread. list_threads() returns the thread ids of a
+// process (empty once it has exited), and tune_thread() applies the gaming
+// nice value and I/O priority to one of them.
+std::vector<pid_t> list_threads(pid_t pid);
+bool tune_thread(pid_t tid);
+
+bool gaming_marker_present();
 
 }  // namespace pulseos
