@@ -61,22 +61,26 @@ See [Architecture](docs/ARCHITECTURE.md) and [Performance Policy](docs/PERFORMAN
 
 ## Build PulseOS from Windows — no local VM required
 
-The repository contains a GitHub Actions pipeline that performs the Linux-only build remotely.
+The repository contains GitHub Actions pipelines that perform the Linux-only build remotely.
+
+To get an installer ISO to try in a VM (nothing is published):
 
 1. Fork or clone this repository on Windows.
 2. Push your changes to GitHub.
-3. Open **Actions -> Build PulseOS -> Run workflow**.
-4. When the job finishes, download the `PulseOS-Gaming-ISO-*` artifact from the workflow run.
+3. Open **Actions -> Build ISO -> Run workflow** and pick your branch.
+4. When the job finishes, download the `PulseOS-ISO-*` artifact from the workflow run. It contains the ISO and its `.sha256` checksum.
 
-A push to `main` also runs the build automatically. Release tags such as `v0.1.0` create a GitHub Release with the ISO and checksum attached.
+See [Testing in VMware](docs/TESTING.md#test-the-iso-in-vmware) for the VM settings that work with the ISO.
 
-The workflow publishes OCI images to:
+The **Build PulseOS** workflow is the release pipeline. It runs on version tags such as `v0.1.0` and when started by hand, and publishes OCI images to:
 
 ```text
 ghcr.io/lololegeek/pulse-os:<commit-sha>
-ghcr.io/lololegeek/pulse-os:edge       # main branch
+ghcr.io/lololegeek/pulse-os:edge       # manual run on main
 ghcr.io/lololegeek/pulse-os:stable     # tagged releases
 ```
+
+A version tag also creates a GitHub Release with the ISO and checksum attached.
 
 > [!NOTE]
 > After the first GHCR publication, make sure the `pulse-os` package is public in GitHub Packages before distributing an installer that uses it for `bootc` updates.
