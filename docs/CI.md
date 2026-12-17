@@ -21,7 +21,8 @@ PulseOS uses GitHub Actions so the complete OS can be built without requiring ev
 - builds the base bootc image and the Anaconda installer environment with rootful Podman;
 - generates the installer ISO with osbuild Image Builder;
 - checks the ISO with `scripts/check-iso.sh` (volume label, kernel and initrd paths used by the boot menu, UEFI boot files);
-- calculates SHA-256 and uploads the ISO and checksum as a workflow artifact kept for 14 days.
+- calculates SHA-256 and uploads the ISO and checksum as a workflow artifact kept for 14 days;
+- boots the ISO's kernel and initrd under KVM with `scripts/smoke-iso-qemu.sh` and waits for Anaconda to start. This runs after the upload, so a failed boot still leaves the ISO to inspect.
 
 Use it to get an ISO for VMware or QEMU testing from a branch before merging.
 

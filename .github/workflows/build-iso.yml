@@ -93,3 +93,16 @@ jobs:
           path: release/*
           if-no-files-found: error
           retention-days: 14
+
+      # Runs after the upload so a failed boot test still leaves the ISO to
+      # inspect, but the run is marked failed.
+      - name: Enable KVM for the boot test
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y qemu-system-x86
+
+      - name: Boot the ISO to the installer in QEMU
+        run: ./scripts/smoke-iso-qemu.sh "$(find release -name '*.iso' -print -quit)" 900
