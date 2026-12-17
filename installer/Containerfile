@@ -56,6 +56,15 @@ RUN echo 'install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda' >> /etc/p
     rm -f /usr/lib/systemd/system-generators/systemd-gpt-auto-generator && \
     ln -sf /usr/lib/systemd/system/anaconda-shell@.service /usr/lib/systemd/system/autovt@.service
 
+# image-builder packs this tree into /LiveOS/squashfs.img without SELinux
+# labels. With the policy enforcing, systemd in the live environment is denied
+# everything and freezes ("Failed to allocate manager object: Permission
+# denied") before Anaconda starts. Run the throwaway installer environment
+# permissive; the installed PulseOS system is labelled by bootc and keeps its
+# own enforcing policy.
+RUN sed -i 's/^SELINUX=.*/SELINUX=permissive/' /etc/selinux/config && \
+    grep -qx 'SELINUX=permissive' /etc/selinux/config
+
 RUN mkdir -p /usr/lib/systemd/logind.conf.d && \
     printf '[Login]\nReserveVT=2\n' > /usr/lib/systemd/logind.conf.d/anaconda-shell.conf
 
