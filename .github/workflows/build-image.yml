@@ -38,7 +38,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y podman shellcheck
+          sudo apt-get install -y podman shellcheck xorriso
           podman --version
 
       - name: Verify source tree
@@ -156,6 +156,7 @@ jobs:
           fi
           out="release/PulseOS-Gaming-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.short_sha }}.iso"
           cp --reflink=auto "$iso" "$out"
+          ./scripts/check-iso.sh "$out"
           (cd release && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
           ls -lh release
 
